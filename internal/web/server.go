@@ -77,6 +77,7 @@ func New(cfg config.Config, st *store.Store, limiter *auth.Limiter, log *slog.Lo
 	mux.Handle("GET /messages/{id}/body.html", s.authed(s.messageHTML))
 	mux.Handle("GET /messages/{id}/raw", s.authed(s.messageRaw))
 	mux.Handle("GET /messages/{id}/parts/{idx}", s.authed(s.messagePart))
+	mux.Handle("GET /messages/{id}/parts/{idx}/preview", s.authed(s.messagePartPreview))
 	mux.Handle("POST /messages/{id}/delete", s.authed(s.messageDelete))
 	mux.Handle("POST /messages/{id}/unread", s.authed(s.messageUnread))
 	mux.Handle("POST /mailbox/delete", s.authed(s.mailboxDelete))
@@ -158,6 +159,8 @@ type pageData struct {
 	Parsed      *mailparse.Parsed
 	View        string
 	HasHTML     bool
+	HasRemote   bool // HTML references images on the Internet
+	Remote      bool // the member chose to load them for this view
 	Raw         string
 	RawTooLarge bool
 

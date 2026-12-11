@@ -83,7 +83,8 @@ Estimate: ~1 week after scaffold (hardening, VM setup, pilot feedback).
 - [x] Admin web UI (super-admin login from env, optional IP allowlist): projects, credentials, usage
 - [ ] Per-project overrides: retention days, max messages, max storage
 - [ ] "Mark all read", keyboard navigation, mobile layout polish
-- [ ] Option to load remote images per message (off by default)
+- [x] Option to load remote images per message (off by default)
+- [x] Inline previews of attached images (raster types sniffed from content; SVG and others download only)
 - [ ] Prometheus `/metrics` (messages received, SMTP auth failures, storage size)
 - [ ] Audit log table (admin actions are already logged as structured log lines)
 

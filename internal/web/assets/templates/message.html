@@ -38,6 +38,22 @@
   </ul>
   {{end}}
 
+  {{/* Image previews: every previewable image except those the HTML body already shows via cid:. */}}
+  {{$gallery := false}}
+  {{range .Parsed.Parts}}{{if and .PreviewType (not (and .Embedded $.HasHTML))}}{{$gallery = true}}{{end}}{{end}}
+  {{if $gallery}}
+  <div class="gallery">
+    {{range .Parsed.Parts}}{{if and .PreviewType (not (and .Embedded $.HasHTML))}}
+    <figure>
+      <a href="/messages/{{$m.ID}}/parts/{{.Index}}/preview" target="_blank" rel="noopener" title="Open full size">
+        <img src="/messages/{{$m.ID}}/parts/{{.Index}}/preview" alt="{{.FileName}}" loading="lazy">
+      </a>
+      <figcaption><span title="{{.FileName}}">{{.FileName}}</span> <a href="/messages/{{$m.ID}}/parts/{{.Index}}">Download</a></figcaption>
+    </figure>
+    {{end}}{{end}}
+  </div>
+  {{end}}
+
   <nav class="tabs">
     {{if .HasHTML}}<a href="{{msgURL $m.ID .Mailbox "html"}}"{{if eq .View "html"}} class="active"{{end}}>HTML</a>{{end}}
     <a href="{{msgURL $m.ID .Mailbox "text"}}"{{if eq .View "text"}} class="active"{{end}}>Text</a>
@@ -47,8 +63,16 @@
 
   <div class="tab-body">
     {{if eq .View "html"}}
-      <p class="notice muted">Scripts and remote content are blocked.</p>
-      <iframe class="html-body" src="/messages/{{$m.ID}}/body.html" title="HTML body"
+      {{if and .HasRemote .Remote}}
+      <p class="notice notice-remote">Remote images are loaded for this view. Scripts stay blocked.
+        <a href="{{msgURL $m.ID .Mailbox "html"}}">Block them again</a></p>
+      {{else if .HasRemote}}
+      <p class="notice notice-remote">Remote images are blocked: loading them tells the sender that, when and from where the email was opened.
+        <a class="btn btn-small" href="{{msgURL $m.ID .Mailbox "html"}}&remote=1">Load remote images</a></p>
+      {{else}}
+      <p class="notice muted">Scripts are blocked.</p>
+      {{end}}
+      <iframe class="html-body" src="/messages/{{$m.ID}}/body.html{{if and .HasRemote .Remote}}?remote=1{{end}}" title="HTML body"
               sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
     {{else if eq .View "text"}}
       {{if .Parsed.Text}}<pre class="text-body">{{.Parsed.Text}}</pre>{{else}}<p class="muted">This message has no text part.</p>{{end}}

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"net/mail"
 	"regexp"
 	"strings"
@@ -34,7 +35,35 @@ type Part struct {
 	Inline      bool
 	Size        int
 	Content     []byte
+	// Embedded is set when the HTML body references the part through cid:.
+	Embedded bool
+	// PreviewType is the sniffed raster image type when the part is safe to show
+	// inline in the browser (never SVG, which can carry scripts); empty otherwise.
+	PreviewType string
 }
+
+// previewTypes are the image types the webmail renders inline. The type is
+// sniffed from the bytes, not taken from the (sender-controlled) header.
+var previewTypes = map[string]bool{
+	"image/png": true, "image/jpeg": true, "image/gif": true,
+	"image/webp": true, "image/bmp": true, "image/x-icon": true,
+}
+
+// PreviewType returns the sniffed image type of content if it may be previewed.
+func PreviewType(content []byte) string {
+	if len(content) == 0 {
+		return ""
+	}
+	if t := http.DetectContentType(content); previewTypes[t] {
+		return t
+	}
+	return ""
+}
+
+var remoteRe = regexp.MustCompile(`(?i)(?:\b(?:src|background|poster)\s*=\s*["']?\s*|url\(\s*["']?\s*)(?:https?:)?//`)
+
+// HasRemoteContent reports whether HTML references images or other resources on the Internet.
+func HasRemoteContent(html string) bool { return remoteRe.MatchString(html) }
 
 // Parsed is the full view of a message.
 type Parsed struct {
@@ -113,6 +142,7 @@ func Parse(raw []byte) (*Parsed, error) {
 			Inline:      inline,
 			Size:        len(ep.Content),
 			Content:     ep.Content,
+			PreviewType: PreviewType(ep.Content),
 		})
 	}
 	for _, a := range env.Attachments {
@@ -123,6 +153,11 @@ func Parse(raw []byte) (*Parsed, error) {
 	}
 	for _, a := range env.OtherParts {
 		add(a, true)
+	}
+	for i := range p.Parts {
+		if cid := p.Parts[i].ContentID; cid != "" && strings.Contains(p.HTML, "cid:"+cid) {
+			p.Parts[i].Embedded = true
+		}
 	}
 
 	// Inline images (cid:) become data: URIs, so the sandboxed HTML view needs no extra requests.

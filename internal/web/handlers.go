@@ -14,9 +14,14 @@ import (
 )
 
 const (
-	pageSize       = 50
-	maxRawDisplay  = 1 << 20 // show raw source inline up to 1 MiB
-	htmlBodyCSP    = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'self'"
+	pageSize      = 50
+	maxRawDisplay = 1 << 20 // show raw source inline up to 1 MiB
+	htmlBodyCSP   = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'self'"
+	// htmlBodyRemoteCSP additionally lets the HTML body load images from the Internet,
+	// after the member asked for it. Scripts, frames and other remote resources stay blocked.
+	htmlBodyRemoteCSP = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'self'"
+	// previewCSP is sent with inline image previews.
+	previewCSP     = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"
 	loginFailedMsg = "Invalid username or password."
 )
 
@@ -195,6 +200,8 @@ func (s *Server) messageView(w http.ResponseWriter, r *http.Request) {
 		Project: &sess.Project, CSRF: sess.CSRFToken,
 		Mailbox: store.NormalizeAddress(r.URL.Query().Get("mailbox")),
 		Message: m, Parsed: parsed, View: view, HasHTML: hasHTML,
+		HasRemote: hasHTML && mailparse.HasRemoteContent(parsed.HTML),
+		Remote:    r.URL.Query().Get("remote") == "1",
 	}
 	if view == "raw" {
 		if len(raw) > maxRawDisplay {
@@ -214,10 +221,17 @@ func (s *Server) messageHTML(w http.ResponseWriter, r *http.Request) {
 	}
 	parsed, _ := mailparse.Parse(raw)
 	h := w.Header()
-	h.Set("Content-Security-Policy", htmlBodyCSP)
+	csp := htmlBodyCSP
+	if r.URL.Query().Get("remote") == "1" {
+		csp = htmlBodyRemoteCSP
+	}
+	h.Set("Content-Security-Policy", csp)
 	h.Set("X-Frame-Options", "SAMEORIGIN")
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(`<!DOCTYPE html><meta charset="utf-8"><base target="_blank">`))
+	// Emails are designed for a white background: keep them light even when the browser is in dark mode.
+	w.Write([]byte(`<!DOCTYPE html><meta charset="utf-8"><meta name="referrer" content="no-referrer">` +
+		`<meta name="color-scheme" content="light"><style>:root{color-scheme:light;background:#fff;color:#000}</style>` +
+		`<base target="_blank">`))
 	w.Write([]byte(parsed.HTML))
 }
 
@@ -229,6 +243,34 @@ func (s *Server) messageRaw(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "message/rfc822")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": m.ID + ".eml"}))
 	w.Write(raw)
+}
+
+// messagePartPreview serves an image part inline, for thumbnails and full-size viewing.
+// Only raster images whose type is sniffed from the bytes are served; anything else is a 404.
+func (s *Server) messagePartPreview(w http.ResponseWriter, r *http.Request) {
+	_, _, raw, ok := s.loadMessage(w, r)
+	if !ok {
+		return
+	}
+	idx, err := strconv.Atoi(r.PathValue("idx"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	parsed, err := mailparse.Parse(raw)
+	if err != nil || idx < 0 || idx >= len(parsed.Parts) || parsed.Parts[idx].PreviewType == "" {
+		http.NotFound(w, r)
+		return
+	}
+	part := parsed.Parts[idx]
+	h := w.Header()
+	h.Set("Content-Type", part.PreviewType)
+	h.Set("Content-Security-Policy", previewCSP)
+	h.Set("Content-Length", strconv.Itoa(len(part.Content)))
+	if d := mime.FormatMediaType("inline", map[string]string{"filename": part.FileName}); d != "" {
+		h.Set("Content-Disposition", d)
+	}
+	w.Write(part.Content)
 }
 
 func (s *Server) messagePart(w http.ResponseWriter, r *http.Request) {
