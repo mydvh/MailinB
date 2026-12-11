@@ -16,10 +16,10 @@ import (
 	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
 
-	"mailinb/internal/auth"
-	"mailinb/internal/config"
-	"mailinb/internal/mailparse"
-	"mailinb/internal/store"
+	"github.com/mydvh/MailinB/internal/auth"
+	"github.com/mydvh/MailinB/internal/config"
+	"github.com/mydvh/MailinB/internal/mailparse"
+	"github.com/mydvh/MailinB/internal/store"
 )
 
 var (

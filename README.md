@@ -89,6 +89,8 @@ All settings are environment variables; see [.env.example](.env.example).
 Requires Go 1.26+ (or use the `golang:1.27-alpine` image).
 
 ```sh
+go install github.com/mydvh/MailinB/cmd/mailinb@latest   # binary only
+
 go test ./...
 MAILINB_LOG_FORMAT=text go run ./cmd/mailinb serve
 ```

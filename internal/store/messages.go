@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"mailinb/internal/ids"
+	"github.com/mydvh/MailinB/internal/ids"
 )
 
 // Message is the stored metadata of one trapped email.

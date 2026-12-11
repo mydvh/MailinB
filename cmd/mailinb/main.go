@@ -12,12 +12,12 @@ import (
 	"syscall"
 	"time"
 
-	"mailinb/internal/auth"
-	"mailinb/internal/config"
-	"mailinb/internal/retention"
-	"mailinb/internal/smtpd"
-	"mailinb/internal/store"
-	"mailinb/internal/web"
+	"github.com/mydvh/MailinB/internal/auth"
+	"github.com/mydvh/MailinB/internal/config"
+	"github.com/mydvh/MailinB/internal/retention"
+	"github.com/mydvh/MailinB/internal/smtpd"
+	"github.com/mydvh/MailinB/internal/store"
+	"github.com/mydvh/MailinB/internal/web"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".

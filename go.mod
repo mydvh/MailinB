@@ -1,4 +1,4 @@
-module mailinb
+module github.com/mydvh/MailinB
 
 go 1.26.0
 

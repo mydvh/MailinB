@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"mailinb/internal/store"
+	"github.com/mydvh/MailinB/internal/store"
 )
 
 type ctxKey int

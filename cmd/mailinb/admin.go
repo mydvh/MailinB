@@ -14,10 +14,10 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"mailinb/internal/auth"
-	"mailinb/internal/config"
-	"mailinb/internal/retention"
-	"mailinb/internal/store"
+	"github.com/mydvh/MailinB/internal/auth"
+	"github.com/mydvh/MailinB/internal/config"
+	"github.com/mydvh/MailinB/internal/retention"
+	"github.com/mydvh/MailinB/internal/store"
 )
 
 var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,39}$`)

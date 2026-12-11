@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"mailinb/internal/auth"
-	"mailinb/internal/ids"
-	"mailinb/internal/mailparse"
-	"mailinb/internal/store"
+	"github.com/mydvh/MailinB/internal/auth"
+	"github.com/mydvh/MailinB/internal/ids"
+	"github.com/mydvh/MailinB/internal/mailparse"
+	"github.com/mydvh/MailinB/internal/store"
 )
 
 const (

@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"mailinb/internal/store"
+	"github.com/mydvh/MailinB/internal/store"
 )
 
 // Worker runs the cleanup periodically.
