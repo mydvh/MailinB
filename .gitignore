@@ -5,3 +5,5 @@
 *.db
 *.db-wal
 *.db-shm
+.~lock.*#
+docs/MailinB-Huong-dan-su-dung-va-cau-hinh.docx
