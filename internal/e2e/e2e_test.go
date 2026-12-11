@@ -294,3 +294,40 @@ func TestAuthLogin(t *testing.T) {
 		t.Fatalf("mailboxes after AUTH LOGIN: %+v %v", boxes, err)
 	}
 }
+
+// TestBrowserOriginHeader covers what browsers send on form posts: an Origin
+// header, which must match the host, and a referrer policy that keeps it real.
+func TestBrowserOriginHeader(t *testing.T) {
+	e := setup(t)
+	webPass, _, _ := e.project(t, "alpha")
+
+	loginWithOrigin := func(origin string) (int, string) {
+		form := url.Values{"username": {"alpha"}, "password": {webPass}}
+		req, _ := http.NewRequest(http.MethodPost, e.web.URL+"/login", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", origin)
+		jar, _ := cookiejar.New(nil)
+		resp, err := (&http.Client{Jar: jar}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode, resp.Request.URL.Path
+	}
+	if code, path := loginWithOrigin(e.web.URL); code != http.StatusOK || path != "/inbox" {
+		t.Fatalf("same-origin login: %d at %s", code, path)
+	}
+	if code, _ := loginWithOrigin("https://evil.example"); code != http.StatusForbidden {
+		t.Fatalf("cross-origin login: want 403, got %d", code)
+	}
+
+	resp, err := http.Get(e.web.URL + "/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	// "no-referrer" makes browsers send "Origin: null" on same-origin POSTs.
+	if rp := resp.Header.Get("Referrer-Policy"); rp == "no-referrer" || rp == "" {
+		t.Fatalf("Referrer-Policy %q breaks browser form posts", rp)
+	}
+}

@@ -77,7 +77,10 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		h.Set("Content-Security-Policy", appCSP)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "no-referrer")
+		// Not "no-referrer": with it browsers send "Origin: null" on every POST,
+		// even same-origin ones, and checkOrigin would reject all forms.
+		// "same-origin" still sends nothing to other sites.
+		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cache-Control", "no-store")
 		if s.isHTTPS(r) {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
@@ -152,11 +155,13 @@ func (s *Server) clearCookie(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// clientIP returns the caller's IP; X-Forwarded-For is used only behind a trusted proxy.
+// clientIP returns the caller's IP. Behind a trusted proxy it is the last
+// X-Forwarded-For entry: the one the proxy appended. Earlier entries come from
+// the client and can be forged.
 func (s *Server) clientIP(r *http.Request) string {
 	if s.cfg.TrustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			return strings.TrimSpace(strings.Split(xff, ",")[0])
+		if ip := lastForwardedFor(r.Header.Values("X-Forwarded-For")); ip != "" {
+			return ip
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -164,4 +169,16 @@ func (s *Server) clientIP(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+func lastForwardedFor(values []string) string {
+	for i := len(values) - 1; i >= 0; i-- {
+		parts := strings.Split(values[i], ",")
+		for j := len(parts) - 1; j >= 0; j-- {
+			if ip := strings.TrimSpace(parts[j]); ip != "" {
+				return ip
+			}
+		}
+	}
+	return ""
 }
