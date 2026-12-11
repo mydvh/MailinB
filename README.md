@@ -12,9 +12,15 @@ See [docs/PLAN.md](docs/PLAN.md) for the architecture and delivery phases.
 
 ## Quick start (VM, Docker Compose)
 
+The image is built by GitHub Actions and published to `ghcr.io/mydvh/mailinb`
+(`latest` = master, `1.2.3` = release tag `v1.2.3`, `sha-xxxxxxx` = a commit; amd64 and arm64).
+On the VM only `docker-compose.yml` and `.env` are needed:
+
 ```sh
-cp .env.example .env          # adjust MAILINB_RETENTION_DAYS etc.
-docker compose up -d --build
+cp .env.example .env          # adjust MAILINB_RETENTION_DAYS etc.; pin MAILINB_VERSION for production
+docker compose pull
+docker compose up -d
+# (from a source checkout you can build locally instead: docker compose up -d --build)
 
 # Create a project; the generated web password is printed once.
 docker compose exec mailinb mailinb project create --slug shop --name "Shop"
@@ -94,6 +100,16 @@ go install github.com/mydvh/MailinB/cmd/mailinb@latest   # binary only
 go test ./...
 MAILINB_LOG_FORMAT=text go run ./cmd/mailinb serve
 ```
+
+### CI/CD
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes to `master`, tags `v*` and pull requests:
+
+1. **Lint and test** — `gofmt`, `go vet`, `go test -race`.
+2. **Build and push image** — multi-arch (`linux/amd64`, `linux/arm64`) build pushed to GHCR.
+   Pull requests build the image but do not push it.
+
+Release: `git tag v0.1.0 && git push origin v0.1.0` → image tags `0.1.0` and `0.1`.
 
 Without a local Go toolchain:
 

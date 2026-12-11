@@ -1,10 +1,13 @@
 services:
   mailinb:
+    # Published by GitHub Actions. On the VM: docker compose pull && docker compose up -d
+    # MAILINB_VERSION: latest (master), a release such as 1.2.3, or sha-xxxxxxx.
+    image: ghcr.io/mydvh/mailinb:${MAILINB_VERSION:-latest}
+    # Local development: docker compose up -d --build
     build:
       context: .
       args:
         VERSION: ${MAILINB_VERSION:-dev}
-    image: mailinb:${MAILINB_VERSION:-dev}
     container_name: mailinb
     restart: unless-stopped
     env_file:
