@@ -1,7 +1,7 @@
 {{define "title"}}Sign in{{end}}
 {{define "content"}}
 <section class="login">
-  <h1 class="brand brand-lg">Mailin<span>B</span></h1>
+  <h1 class="brand brand-lg" aria-label="MailinB">{{template "brand"}}</h1>
   <p class="muted">Sign in with your project's webmail account.</p>
   {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
   <form method="post" action="/login" class="stack">

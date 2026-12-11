@@ -7,6 +7,9 @@
   --accent: #2f5bea;
   --accent-soft: #e8eefe;
   --danger: #c62f2f;
+  --brand-mail: #1d2330;
+  --brand-in: #e8590c;
+  --brand-b: #2f5bea;
   --radius: 8px;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 15px;
@@ -25,7 +28,9 @@ h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: 
 pre { white-space: pre-wrap; word-break: break-word; margin: 0; }
 
 .brand { font-weight: 700; font-size: 1.15rem; color: var(--text); letter-spacing: -.01em; }
-.brand span { color: var(--accent); }
+.brand-mail { color: var(--brand-mail); }
+.brand-in { color: var(--brand-in); }
+.brand-b { color: var(--brand-b); }
 .brand:hover { text-decoration: none; }
 .brand-lg { font-size: 2rem; margin-bottom: .25rem; }
 

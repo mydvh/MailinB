@@ -1,3 +1,4 @@
+{{define "brand"}}<span class="brand-mail">Mail</span><span class="brand-in">in</span><span class="brand-b">B</span>{{end}}
 {{define "layout"}}<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -10,7 +11,7 @@
 <body>
 {{if .Project}}
 <header class="topbar">
-  <a class="brand" href="/inbox">Mailin<span>B</span></a>
+  <a class="brand" href="/inbox" aria-label="MailinB">{{template "brand"}}</a>
   <span class="project" title="Project">{{.Project.Name}}</span>
   <form method="post" action="/logout" class="logout">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
