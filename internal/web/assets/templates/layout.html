@@ -1,0 +1,27 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{{template "title" .}} · MailinB</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+{{if .Project}}
+<header class="topbar">
+  <a class="brand" href="/inbox">Mailin<span>B</span></a>
+  <span class="project" title="Project">{{.Project.Name}}</span>
+  <form method="post" action="/logout" class="logout">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <button type="submit" class="btn btn-ghost">Sign out</button>
+  </form>
+</header>
+{{end}}
+<main>
+{{template "content" .}}
+</main>
+<footer class="footer">MailinB {{.Version}} · trapped mail is never delivered to real recipients</footer>
+</body>
+</html>
+{{end}}

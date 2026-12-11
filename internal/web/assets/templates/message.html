@@ -1,0 +1,67 @@
+{{define "title"}}{{or .Message.Subject "(no subject)"}}{{end}}
+{{define "content"}}
+{{$m := .Message}}
+<article class="message">
+  <div class="msg-actions">
+    <a class="btn btn-ghost" href="{{inboxURL .Mailbox "" 1}}">← Back</a>
+    <span class="spacer"></span>
+    <a class="btn" href="/messages/{{$m.ID}}/raw">Download .eml</a>
+    <form method="post" action="/messages/{{$m.ID}}/unread" class="inline">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="mailbox" value="{{.Mailbox}}">
+      <button type="submit" class="btn">Mark unread</button>
+    </form>
+    <form method="post" action="/messages/{{$m.ID}}/delete" class="inline">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="mailbox" value="{{.Mailbox}}">
+      <button type="submit" class="btn btn-danger">Delete</button>
+    </form>
+  </div>
+
+  <h1>{{or $m.Subject "(no subject)"}}</h1>
+  <dl class="meta">
+    <dt>From</dt><dd>{{or $m.From "(none)"}}</dd>
+    <dt>To</dt><dd>{{or $m.To "(none)"}}</dd>
+    {{if $m.Cc}}<dt>Cc</dt><dd>{{$m.Cc}}</dd>{{end}}
+    {{if .Parsed.ReplyTo}}<dt>Reply-To</dt><dd>{{.Parsed.ReplyTo}}</dd>{{end}}
+    <dt>Envelope</dt><dd>{{or $m.EnvelopeFrom "<>"}} → {{join $m.Recipients ", "}}</dd>
+    {{if not .Parsed.Date.IsZero}}<dt>Date</dt><dd>{{fmtTime .Parsed.Date}}</dd>{{end}}
+    <dt>Received</dt><dd>{{fmtTime $m.ReceivedAt}} from {{$m.RemoteAddr}} · {{humanSize $m.Size}}</dd>
+  </dl>
+
+  {{if .Parsed.Parts}}
+  <ul class="attachments">
+    {{range .Parsed.Parts}}
+    <li><a href="/messages/{{$m.ID}}/parts/{{.Index}}">{{.FileName}}</a>
+      <small class="muted">{{.ContentType}} · {{humanSize .Size}}{{if .Inline}} · inline{{end}}</small></li>
+    {{end}}
+  </ul>
+  {{end}}
+
+  <nav class="tabs">
+    {{if .HasHTML}}<a href="{{msgURL $m.ID .Mailbox "html"}}"{{if eq .View "html"}} class="active"{{end}}>HTML</a>{{end}}
+    <a href="{{msgURL $m.ID .Mailbox "text"}}"{{if eq .View "text"}} class="active"{{end}}>Text</a>
+    <a href="{{msgURL $m.ID .Mailbox "headers"}}"{{if eq .View "headers"}} class="active"{{end}}>Headers</a>
+    <a href="{{msgURL $m.ID .Mailbox "raw"}}"{{if eq .View "raw"}} class="active"{{end}}>Raw</a>
+  </nav>
+
+  <div class="tab-body">
+    {{if eq .View "html"}}
+      <p class="notice muted">Scripts and remote content are blocked.</p>
+      <iframe class="html-body" src="/messages/{{$m.ID}}/body.html" title="HTML body"
+              sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
+    {{else if eq .View "text"}}
+      {{if .Parsed.Text}}<pre class="text-body">{{.Parsed.Text}}</pre>{{else}}<p class="muted">This message has no text part.</p>{{end}}
+    {{else if eq .View "headers"}}
+      <pre class="source">{{.Parsed.Header}}</pre>
+    {{else}}
+      {{if .RawTooLarge}}<p class="muted">The message is too large to display. <a href="/messages/{{$m.ID}}/raw">Download it</a>.</p>
+      {{else}}<pre class="source">{{.Raw}}</pre>{{end}}
+    {{end}}
+    {{if .Parsed.Errors}}
+      <details class="parse-errors"><summary>MIME warnings ({{len .Parsed.Errors}})</summary>
+        <ul>{{range .Parsed.Errors}}<li>{{.}}</li>{{end}}</ul></details>
+    {{end}}
+  </div>
+</article>
+{{end}}

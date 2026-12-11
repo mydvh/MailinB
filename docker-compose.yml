@@ -1,0 +1,33 @@
+services:
+  mailinb:
+    build:
+      context: .
+      args:
+        VERSION: ${MAILINB_VERSION:-dev}
+    image: mailinb:${MAILINB_VERSION:-dev}
+    container_name: mailinb
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      # SMTP for applications. Change the left side to publish another host port (e.g. "587:2525").
+      - "${MAILINB_SMTP_PUBLISH:-2525}:2525"
+      # Webmail. Bound to localhost: put a TLS reverse proxy (Caddy, Nginx) in front of it.
+      - "${MAILINB_HTTP_PUBLISH:-127.0.0.1:8025}:8025"
+    volumes:
+      - mailinb-data:/data
+      # Optional STARTTLS certificate for SMTP:
+      # - ./certs:/certs:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  mailinb-data:

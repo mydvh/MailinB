@@ -1,0 +1,72 @@
+{{define "title"}}{{if .Mailbox}}{{.Mailbox}}{{else}}All messages{{end}}{{end}}
+{{define "content"}}
+<div class="inbox">
+  <aside class="sidebar">
+    <h2>Mailboxes</h2>
+    <ul class="mailboxes">
+      <li{{if not .Mailbox}} class="active"{{end}}>
+        <a href="{{inboxURL "" "" 1}}"><span class="addr">All messages</span><span class="count">{{.AllCount}}</span></a>
+      </li>
+      {{range .Mailboxes}}
+      <li{{if eq $.Mailbox .Address}} class="active"{{end}}>
+        <a href="{{inboxURL .Address "" 1}}" title="{{.Address}}">
+          <span class="addr">{{.Address}}</span>
+          <span class="count">{{if .Unread}}<b>{{.Unread}}</b> / {{end}}{{.Total}}</span>
+        </a>
+      </li>
+      {{else}}
+      <li class="empty muted">No mail yet. Send mail with one of the project's SMTP credentials.</li>
+      {{end}}
+    </ul>
+  </aside>
+
+  <section class="list">
+    <div class="toolbar">
+      <h1>{{if .Mailbox}}{{.Mailbox}}{{else}}All messages{{end}} <small class="muted">{{.Total}} message{{if ne .Total 1}}s{{end}}</small></h1>
+      <form method="get" action="/inbox" class="search">
+        {{if .Mailbox}}<input type="hidden" name="mailbox" value="{{.Mailbox}}">{{end}}
+        <input type="search" name="q" value="{{.Query}}" placeholder="Search subject, sender, recipient, text" aria-label="Search">
+        <button type="submit" class="btn">Search</button>
+        {{if .Query}}<a class="btn btn-ghost" href="{{inboxURL .Mailbox "" 1}}">Clear</a>{{end}}
+      </form>
+      {{if and .Messages (not .Query)}}
+      <form method="post" action="/mailbox/delete" class="inline">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="mailbox" value="{{.Mailbox}}">
+        <button type="submit" class="btn btn-danger">{{if .Mailbox}}Delete all in mailbox{{else}}Delete all messages{{end}}</button>
+      </form>
+      {{end}}
+    </div>
+
+    {{if .Messages}}
+    <table class="messages">
+      <thead><tr><th>From</th><th>To</th><th>Subject</th><th class="num">Size</th><th class="num">Received</th></tr></thead>
+      <tbody>
+      {{range .Messages}}
+        <tr{{if not .Read}} class="unread"{{end}}>
+          <td class="from"><a href="{{msgURL .ID $.Mailbox ""}}">{{or .From .EnvelopeFrom "(unknown)"}}</a></td>
+          <td class="to">{{.To}}</td>
+          <td class="subject">
+            <a href="{{msgURL .ID $.Mailbox ""}}">{{or .Subject "(no subject)"}}</a>
+            {{if .Attachments}}<span class="badge" title="Attachments">📎 {{.Attachments}}</span>{{end}}
+            <span class="snippet muted">{{.Snippet}}</span>
+          </td>
+          <td class="num muted">{{humanSize .Size}}</td>
+          <td class="num muted" title="{{fmtTime .ReceivedAt}}">{{shortTime .ReceivedAt}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{if gt .Pages 1}}
+    <nav class="pager">
+      {{if gt .Page 1}}<a class="btn" href="{{inboxURL .Mailbox .Query (dec .Page)}}">← Newer</a>{{end}}
+      <span class="muted">Page {{.Page}} of {{.Pages}}</span>
+      {{if lt .Page .Pages}}<a class="btn" href="{{inboxURL .Mailbox .Query (inc .Page)}}">Older →</a>{{end}}
+    </nav>
+    {{end}}
+    {{else}}
+    <p class="empty-state muted">{{if .Query}}No messages match “{{.Query}}”.{{else}}No messages.{{end}}</p>
+    {{end}}
+  </section>
+</div>
+{{end}}
