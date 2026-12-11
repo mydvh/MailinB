@@ -1,0 +1,29 @@
+{{define "title"}}New project · Admin{{end}}
+{{define "content"}}
+<div class="admin narrow">
+  <p><a href="/admin">← Projects</a></p>
+  <h1>New project</h1>
+  {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+  <form method="post" action="/admin/projects" class="card stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Slug
+      <input type="text" name="slug" value="{{index .Form "slug"}}" required pattern="[a-z0-9][a-z0-9-]{1,39}"
+             placeholder="shop" autocapitalize="none" autofocus>
+      <small class="muted">Lowercase letters, digits and dashes. Used in SMTP usernames; cannot be changed later.</small>
+    </label>
+    <label>Name
+      <input type="text" name="name" value="{{index .Form "name"}}" maxlength="100" placeholder="Shop (staging)">
+      <small class="muted">Shown to members. Defaults to the slug.</small>
+    </label>
+    <label>Web username
+      <input type="text" name="web_user" value="{{index .Form "web_user"}}" maxlength="64" placeholder="defaults to the slug" autocapitalize="none">
+      <small class="muted">Shared webmail login of the project's members.</small>
+    </label>
+    <label>Web password
+      <input type="password" name="web_password" minlength="12" autocomplete="new-password" placeholder="leave empty to generate one">
+      <small class="muted">At least 12 characters. A generated password is shown once after creation.</small>
+    </label>
+    <div><button type="submit" class="btn btn-primary">Create project</button></div>
+  </form>
+</div>
+{{end}}

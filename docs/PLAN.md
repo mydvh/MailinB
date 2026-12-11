@@ -80,12 +80,12 @@ Estimate: ~1 week after scaffold (hardening, VM setup, pilot feedback).
       per-project API tokens — main use: E2E tests reading OTP / verification mails
 - [ ] Live updates in the web UI (Server-Sent Events) — new mail appears without refresh
 - [ ] Full-text search with SQLite FTS5 (subject, addresses, text body)
-- [ ] Admin web UI (super-admin login from env/secret): projects, credentials, usage
+- [x] Admin web UI (super-admin login from env, optional IP allowlist): projects, credentials, usage
 - [ ] Per-project overrides: retention days, max messages, max storage
 - [ ] "Mark all read", keyboard navigation, mobile layout polish
 - [ ] Option to load remote images per message (off by default)
 - [ ] Prometheus `/metrics` (messages received, SMTP auth failures, storage size)
-- [ ] Audit log (logins, credential changes, bulk deletes)
+- [ ] Audit log table (admin actions are already logged as structured log lines)
 
 Estimate: ~2 weeks.
 

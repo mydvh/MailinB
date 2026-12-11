@@ -81,11 +81,69 @@ func (s *Store) DeleteSession(ctx context.Context, token string) error {
 	return err
 }
 
-// DeleteExpiredSessions removes expired sessions.
+// DeleteExpiredSessions removes expired webmail and admin sessions.
 func (s *Store) DeleteExpiredSessions(ctx context.Context) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, unixMilli(time.Now()))
+	now := unixMilli(time.Now())
+	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, now)
 	if err != nil {
 		return 0, err
 	}
-	return res.RowsAffected()
+	n, _ := res.RowsAffected()
+	res, err = s.db.ExecContext(ctx, `DELETE FROM admin_sessions WHERE expires_at <= ?`, now)
+	if err != nil {
+		return n, err
+	}
+	m, _ := res.RowsAffected()
+	return n + m, nil
+}
+
+// AdminSession is a signed-in web admin session.
+type AdminSession struct {
+	Username  string
+	CSRFToken string
+	ExpiresAt time.Time
+}
+
+// CreateAdminSession starts an admin session and returns the cookie token.
+func (s *Store) CreateAdminSession(ctx context.Context, username string, ttl time.Duration) (string, AdminSession, error) {
+	token, err := randomToken()
+	if err != nil {
+		return "", AdminSession{}, err
+	}
+	csrf, err := randomToken()
+	if err != nil {
+		return "", AdminSession{}, err
+	}
+	now := time.Now().UTC()
+	exp := now.Add(ttl)
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO admin_sessions (token_hash, username, csrf_token, created_at, expires_at)
+		VALUES (?, ?, ?, ?, ?)`, hashToken(token), username, csrf, unixMilli(now), unixMilli(exp)); err != nil {
+		return "", AdminSession{}, err
+	}
+	return token, AdminSession{Username: username, CSRFToken: csrf, ExpiresAt: exp}, nil
+}
+
+// GetAdminSession returns a live admin session.
+func (s *Store) GetAdminSession(ctx context.Context, token string) (AdminSession, error) {
+	var a AdminSession
+	if token == "" {
+		return a, ErrNotFound
+	}
+	var exp int64
+	err := s.db.QueryRowContext(ctx, `SELECT username, csrf_token, expires_at FROM admin_sessions
+		WHERE token_hash = ? AND expires_at > ?`, hashToken(token), unixMilli(time.Now())).Scan(&a.Username, &a.CSRFToken, &exp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, ErrNotFound
+	}
+	if err != nil {
+		return a, err
+	}
+	a.ExpiresAt = fromMilli(exp)
+	return a, nil
+}
+
+// DeleteAdminSession signs an admin session out.
+func (s *Store) DeleteAdminSession(ctx context.Context, token string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM admin_sessions WHERE token_hash = ?`, hashToken(token))
+	return err
 }

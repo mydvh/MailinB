@@ -1,0 +1,18 @@
+{{define "title"}}Admin sign in{{end}}
+{{define "content"}}
+<section class="login">
+  <h1 class="brand brand-lg" aria-label="MailinB">{{template "brand"}}</h1>
+  <p class="muted"><span class="project admin-badge">Admin</span> Sign in to manage projects and credentials.</p>
+  {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+  <form method="post" action="/admin/login" class="stack">
+    <label>Username
+      <input type="text" name="username" value="{{.Username}}" autocomplete="username" autocapitalize="none" required autofocus>
+    </label>
+    <label>Password
+      <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <button type="submit" class="btn btn-primary">Sign in</button>
+  </form>
+  <p class="muted small"><a href="/login">Project webmail sign in →</a></p>
+</section>
+{{end}}

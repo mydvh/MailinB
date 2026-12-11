@@ -9,7 +9,21 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-{{if .Project}}
+{{if .Admin}}
+<header class="topbar topbar-admin">
+  <a class="brand" href="/admin" aria-label="MailinB">{{template "brand"}}</a>
+  <span class="project admin-badge">Admin</span>
+  <nav class="topnav">
+    <a href="/admin">Projects</a>
+    <a href="/admin/projects/new">New project</a>
+  </nav>
+  <form method="post" action="/admin/logout" class="logout">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <span class="muted">{{.AdminUser}}</span>
+    <button type="submit" class="btn btn-ghost">Sign out</button>
+  </form>
+</header>
+{{else if .Project}}
 <header class="topbar">
   <a class="brand" href="/inbox" aria-label="MailinB">{{template "brand"}}</a>
   <span class="project" title="Project">{{.Project.Name}}</span>

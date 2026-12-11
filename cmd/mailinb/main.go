@@ -30,6 +30,7 @@ Usage:
   mailinb project <command> [flags]     Manage projects (create, list, reset-web-password, disable, enable, delete)
   mailinb smtp-cred <command> [flags]   Manage SMTP credentials (create, list, revoke)
   mailinb retention run                 Delete messages older than MAILINB_RETENTION_DAYS now
+  mailinb admin hash-password           Hash a web admin password for MAILINB_ADMIN_PASSWORD_HASH
   mailinb healthcheck                   Exit 0 when the local web server answers /healthz
   mailinb version                       Print the version
 
@@ -51,6 +52,8 @@ func main() {
 		err = runSMTPCred(args[1:])
 	case "retention":
 		err = runRetention(args[1:])
+	case "admin":
+		err = runAdmin(args[1:])
 	case "healthcheck":
 		err = runHealthcheck()
 	case "version":
@@ -109,7 +112,7 @@ func runServe() error {
 		}
 	}()
 	go func() {
-		log.Info("web server listening", "addr", cfg.HTTPAddr)
+		log.Info("web server listening", "addr", cfg.HTTPAddr, "admin_enabled", cfg.AdminEnabled())
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- fmt.Errorf("web server: %w", err)
 		}

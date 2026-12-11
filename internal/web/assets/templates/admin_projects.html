@@ -1,0 +1,35 @@
+{{define "title"}}Projects · Admin{{end}}
+{{define "content"}}
+<div class="admin">
+  <div class="toolbar">
+    <h1>Projects <small class="muted">{{len .Projects}}</small></h1>
+    <a class="btn btn-primary" href="/admin/projects/new">New project</a>
+  </div>
+  {{if .Notice}}<p class="notice-ok" role="status">{{.Notice}}</p>{{end}}
+
+  {{if .Projects}}
+  <table class="data projects">
+    <thead><tr>
+      <th>Project</th><th>Web username</th><th>Status</th>
+      <th class="num">SMTP creds</th><th class="num">Messages</th><th class="num">Storage</th><th>Last mail</th><th>Created</th>
+    </tr></thead>
+    <tbody>
+    {{range .Projects}}
+      <tr>
+        <td><a href="/admin/projects/{{.Slug}}"><b>{{.Name}}</b></a><br><small class="muted">{{.Slug}}</small></td>
+        <td>{{.WebUsername}}</td>
+        <td>{{if .Disabled}}<span class="status status-off">Disabled</span>{{else}}<span class="status status-on">Active</span>{{end}}</td>
+        <td class="num">{{.SMTPCreds}}</td>
+        <td class="num">{{.MessageCount}}</td>
+        <td class="num">{{humanSize .TotalBytes}}</td>
+        <td class="muted">{{fmtTimePtr .LastMessageAt}}</td>
+        <td class="muted">{{.CreatedAt.Format "2006-01-02"}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="empty-state muted">No projects yet. <a href="/admin/projects/new">Create the first one</a>.</p>
+  {{end}}
+</div>
+{{end}}

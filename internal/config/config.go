@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -27,6 +29,14 @@ type Config struct {
 	SMTPAllowInsecureAuth bool
 	SMTPTLSCert           string
 	SMTPTLSKey            string
+	SMTPPublicPort        string // port applications use; shown in the admin UI
+
+	// Web admin. Enabled only when a password or password hash is set.
+	AdminUsername     string
+	AdminPassword     string
+	AdminPasswordHash string
+	AdminSessionTTL   time.Duration
+	AdminAllowedIPs   []netip.Prefix
 
 	RetentionDays     int
 	RetentionInterval time.Duration
@@ -51,6 +61,11 @@ func Load() (Config, error) {
 		SMTPAllowInsecureAuth: boolean("MAILINB_SMTP_ALLOW_INSECURE_AUTH", true, &errs),
 		SMTPTLSCert:           str("MAILINB_SMTP_TLS_CERT", ""),
 		SMTPTLSKey:            str("MAILINB_SMTP_TLS_KEY", ""),
+		SMTPPublicPort:        str("MAILINB_SMTP_PUBLIC_PORT", ""),
+		AdminUsername:         str("MAILINB_ADMIN_USERNAME", "admin"),
+		AdminPassword:         str("MAILINB_ADMIN_PASSWORD", ""),
+		AdminPasswordHash:     str("MAILINB_ADMIN_PASSWORD_HASH", ""),
+		AdminSessionTTL:       dur("MAILINB_ADMIN_SESSION_TTL", 4*time.Hour, &errs),
 		RetentionDays:         integer("MAILINB_RETENTION_DAYS", 7, &errs),
 		RetentionInterval:     dur("MAILINB_RETENTION_INTERVAL", time.Hour, &errs),
 		LogFormat:             strings.ToLower(str("MAILINB_LOG_FORMAT", "json")),
@@ -90,10 +105,75 @@ func Load() (Config, error) {
 	if (c.SMTPTLSCert == "") != (c.SMTPTLSKey == "") {
 		errs = append(errs, errors.New("MAILINB_SMTP_TLS_CERT and MAILINB_SMTP_TLS_KEY must be set together"))
 	}
+	if c.SMTPPublicPort == "" {
+		if _, port, err := net.SplitHostPort(c.SMTPAddr); err == nil {
+			c.SMTPPublicPort = port
+		}
+	}
+	if c.AdminPassword != "" && c.AdminPasswordHash != "" {
+		errs = append(errs, errors.New("set only one of MAILINB_ADMIN_PASSWORD and MAILINB_ADMIN_PASSWORD_HASH"))
+	}
+	if c.AdminPassword != "" && len(c.AdminPassword) < 12 {
+		errs = append(errs, errors.New("MAILINB_ADMIN_PASSWORD must be at least 12 characters"))
+	}
+	if c.AdminPasswordHash != "" && !strings.HasPrefix(c.AdminPasswordHash, "$argon2id$") {
+		errs = append(errs, errors.New("MAILINB_ADMIN_PASSWORD_HASH must be an argon2id hash from `mailinb admin hash-password`"))
+	}
+	if c.AdminSessionTTL < time.Minute {
+		errs = append(errs, errors.New("MAILINB_ADMIN_SESSION_TTL must be at least 1m"))
+	}
+	if v := str("MAILINB_ADMIN_ALLOWED_IPS", ""); v != "" {
+		for _, item := range strings.Split(v, ",") {
+			item = strings.TrimSpace(item)
+			if item == "" {
+				continue
+			}
+			p, err := parsePrefix(item)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("MAILINB_ADMIN_ALLOWED_IPS: %q is not an IP or CIDR", item))
+				continue
+			}
+			c.AdminAllowedIPs = append(c.AdminAllowedIPs, p)
+		}
+	}
 	if c.SessionTTL < time.Minute {
 		errs = append(errs, errors.New("MAILINB_SESSION_TTL must be at least 1m"))
 	}
 	return c, errors.Join(errs...)
+}
+
+// AdminEnabled reports whether the web admin is configured.
+func (c Config) AdminEnabled() bool { return c.AdminPassword != "" || c.AdminPasswordHash != "" }
+
+// AdminIPAllowed reports whether ip may use the web admin.
+func (c Config) AdminIPAllowed(ip string) bool {
+	if len(c.AdminAllowedIPs) == 0 {
+		return true
+	}
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	for _, p := range c.AdminAllowedIPs {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+func parsePrefix(s string) (netip.Prefix, error) {
+	if strings.Contains(s, "/") {
+		p, err := netip.ParsePrefix(s)
+		return p.Masked(), err
+	}
+	a, err := netip.ParseAddr(s)
+	if err != nil {
+		return netip.Prefix{}, err
+	}
+	a = a.Unmap()
+	return netip.PrefixFrom(a, a.BitLen()), nil
 }
 
 // NewLogger builds the process logger from the config.

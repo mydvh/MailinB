@@ -20,9 +20,11 @@ type Project struct {
 	Disabled        bool
 	CreatedAt       time.Time
 
-	// Filled by ListProjects only.
-	MessageCount int
-	SMTPCreds    int
+	// Filled by ListProjects and ProjectStatsBySlug only.
+	MessageCount  int
+	TotalBytes    int64
+	LastMessageAt *time.Time
+	SMTPCreds     int
 }
 
 const projectColumns = `p.id, p.slug, p.name, p.web_username, p.web_password_hash, p.disabled, p.created_at`
@@ -60,12 +62,31 @@ func (s *Store) CreateProject(ctx context.Context, slug, name, webUsername, webP
 		WebPasswordHash: webPasswordHash, CreatedAt: now}, nil
 }
 
-// ListProjects returns all projects with message and active SMTP credential counts.
+// ListProjects returns all projects with usage statistics.
 func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
+	return s.projectsWithStats(ctx, "", nil)
+}
+
+// ProjectStatsBySlug returns one project with usage statistics.
+func (s *Store) ProjectStatsBySlug(ctx context.Context, slug string) (Project, error) {
+	ps, err := s.projectsWithStats(ctx, "WHERE p.slug = ?", []any{slug})
+	if err != nil {
+		return Project{}, err
+	}
+	if len(ps) == 0 {
+		return Project{}, ErrNotFound
+	}
+	return ps[0], nil
+}
+
+func (s *Store) projectsWithStats(ctx context.Context, where string, args []any) ([]Project, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+projectColumns+`,
-		(SELECT COUNT(*) FROM messages m WHERE m.project_id = p.id),
+		COALESCE(st.n, 0), COALESCE(st.bytes, 0), st.last,
 		(SELECT COUNT(*) FROM smtp_credentials c WHERE c.project_id = p.id AND c.revoked = 0)
-		FROM projects p ORDER BY p.slug`)
+		FROM projects p
+		LEFT JOIN (SELECT project_id, COUNT(*) AS n, SUM(size) AS bytes, MAX(received_at) AS last
+		           FROM messages GROUP BY project_id) st ON st.project_id = p.id
+		`+where+` ORDER BY p.slug`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -73,14 +94,32 @@ func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
 	var out []Project
 	for rows.Next() {
 		var msgs, creds int
-		p, err := scanProject(rows, &msgs, &creds)
+		var bytes int64
+		var last sql.NullInt64
+		p, err := scanProject(rows, &msgs, &bytes, &last, &creds)
 		if err != nil {
 			return nil, err
 		}
-		p.MessageCount, p.SMTPCreds = msgs, creds
+		p.MessageCount, p.TotalBytes, p.SMTPCreds = msgs, bytes, creds
+		if last.Valid {
+			t := fromMilli(last.Int64)
+			p.LastMessageAt = &t
+		}
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// UpdateProjectName changes a project's display name.
+func (s *Store) UpdateProjectName(ctx context.Context, projectID int64, name string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE projects SET name = ? WHERE id = ?`, name, projectID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // ProjectBySlug looks a project up by slug.

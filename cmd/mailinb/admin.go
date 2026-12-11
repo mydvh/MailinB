@@ -7,22 +7,17 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net"
 	"os"
-	"regexp"
 	"strings"
 	"text/tabwriter"
 	"time"
 
 	"github.com/mydvh/MailinB/internal/auth"
 	"github.com/mydvh/MailinB/internal/config"
+	"github.com/mydvh/MailinB/internal/projects"
 	"github.com/mydvh/MailinB/internal/retention"
 	"github.com/mydvh/MailinB/internal/store"
 )
-
-var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,39}$`)
-
-const minPasswordLen = 12
 
 const projectUsage = `Usage: mailinb project <command> [flags]
 
@@ -112,20 +107,13 @@ func runProject(args []string) error {
 
 	switch cmd {
 	case "reset-web-password":
-		pass, generated, err := choosePassword(*webPass)
+		pass, err := projects.New(st).ResetWebPassword(ctx, p.ID, *webPass)
 		if err != nil {
-			return err
-		}
-		hash, err := auth.HashPassword(pass)
-		if err != nil {
-			return err
-		}
-		if err := st.SetProjectWebPassword(ctx, p.ID, hash); err != nil {
 			return err
 		}
 		fmt.Printf("Web password of project %q reset. All members were signed out.\n", p.Slug)
 		printSecret("Web username", p.WebUsername)
-		if generated {
+		if pass != "" {
 			printSecret("Web password", pass)
 			fmt.Println("\nThe password is shown only once. Share it with project members through a password manager.")
 		}
@@ -147,35 +135,15 @@ func runProject(args []string) error {
 }
 
 func createProject(ctx context.Context, st *store.Store, slug, name, webUser, webPass string) error {
-	slug = strings.ToLower(strings.TrimSpace(slug))
-	if !slugRe.MatchString(slug) {
-		return errors.New("--slug must be 2-40 characters: lowercase letters, digits and dashes")
-	}
-	if name == "" {
-		name = slug
-	}
-	if webUser == "" {
-		webUser = slug
-	}
-	pass, generated, err := choosePassword(webPass)
+	created, err := projects.New(st).CreateProject(ctx, slug, name, webUser, webPass)
 	if err != nil {
 		return err
 	}
-	hash, err := auth.HashPassword(pass)
-	if err != nil {
-		return err
-	}
-	p, err := st.CreateProject(ctx, slug, name, webUser, hash)
-	if errors.Is(err, store.ErrConflict) {
-		return errors.New("a project with this slug or web username already exists")
-	}
-	if err != nil {
-		return err
-	}
+	p := created.Project
 	fmt.Printf("Project %q created.\n\n", p.Slug)
 	printSecret("Web username", p.WebUsername)
-	if generated {
-		printSecret("Web password", pass)
+	if created.WebPassword != "" {
+		printSecret("Web password", created.WebPassword)
 		fmt.Println("\nThe password is shown only once. Share it with project members through a password manager.")
 	}
 	fmt.Printf("\nNext: create an SMTP credential for the project's applications:\n  mailinb smtp-cred create --project %s --label staging\n", p.Slug)
@@ -183,17 +151,17 @@ func createProject(ctx context.Context, st *store.Store, slug, name, webUser, we
 }
 
 func listProjects(ctx context.Context, st *store.Store) error {
-	projects, err := st.ListProjects(ctx)
+	list, err := st.ListProjects(ctx)
 	if err != nil {
 		return err
 	}
-	if len(projects) == 0 {
+	if len(list) == 0 {
 		fmt.Println("No projects. Create one with: mailinb project create --slug <slug>")
 		return nil
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "SLUG\tNAME\tWEB USER\tSMTP CREDS\tMESSAGES\tSTATUS\tCREATED")
-	for _, p := range projects {
+	for _, p := range list {
 		status := "active"
 		if p.Disabled {
 			status = "disabled"
@@ -278,25 +246,13 @@ func runSMTPCred(args []string) error {
 	}
 
 	// create
-	pass := auth.GeneratePassword(24)
-	hash, err := auth.HashPassword(pass)
+	cred, pass, err := projects.New(st).CreateSMTPCredential(ctx, p, *label)
 	if err != nil {
 		return err
 	}
-	var cred store.SMTPCredential
-	for i := 0; i < 5; i++ {
-		cred, err = st.CreateSMTPCredential(ctx, p.ID, p.Slug+"-"+auth.GenerateSuffix(6), hash, *label)
-		if !errors.Is(err, store.ErrConflict) {
-			break
-		}
-	}
-	if err != nil {
-		return err
-	}
-	_, smtpPort, _ := net.SplitHostPort(cfg.SMTPAddr)
 	fmt.Printf("SMTP credential created for project %q.\n\n", p.Slug)
 	printSecret("Host", cfg.SMTPHostname)
-	printSecret("Port", smtpPort+" (container port; use the published host port)")
+	printSecret("Port", cfg.SMTPPublicPort)
 	printSecret("Username", cred.Username)
 	printSecret("Password", pass)
 	printSecret("Auth", "PLAIN or LOGIN")
@@ -325,14 +281,35 @@ func runRetention(args []string) error {
 	return nil
 }
 
-func choosePassword(given string) (pass string, generated bool, err error) {
-	if given == "" {
-		return auth.GeneratePassword(20), true, nil
+const adminUsage = `Usage: mailinb admin <command>
+
+Commands:
+  hash-password   Read a password from stdin and print MAILINB_ADMIN_PASSWORD_HASH for .env
+`
+
+func runAdmin(args []string) error {
+	if len(args) == 0 || args[0] != "hash-password" {
+		fmt.Print(adminUsage)
+		return errors.New("unknown or missing admin command")
 	}
-	if len(given) < minPasswordLen {
-		return "", false, fmt.Errorf("password must be at least %d characters", minPasswordLen)
+	if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
+		fmt.Fprint(os.Stderr, "Admin password (input is visible; prefer piping it in): ")
 	}
-	return given, false, nil
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	pass := strings.TrimRight(line, "\r\n")
+	if len(pass) < 12 {
+		return errors.New("the admin password must be at least 12 characters")
+	}
+	hash, err := auth.HashPassword(pass)
+	if err != nil {
+		return err
+	}
+	// Single quotes stop docker compose from expanding the $ signs in the hash.
+	fmt.Printf("MAILINB_ADMIN_PASSWORD_HASH='%s'\n", hash)
+	return nil
 }
 
 func printSecret(label, value string) { fmt.Printf("  %-13s %s\n", label+":", value) }

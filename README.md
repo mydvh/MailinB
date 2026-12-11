@@ -8,6 +8,8 @@ nothing is delivered to real recipients. Each project has:
 
 A *mailbox* is a recipient address (`RCPT TO`) inside a project.
 
+Operators manage projects and credentials in the **web admin** (`/admin`) or with the CLI.
+
 See [docs/PLAN.md](docs/PLAN.md) for the architecture and delivery phases.
 
 ## Quick start (VM, Docker Compose)
@@ -22,6 +24,7 @@ docker compose pull
 docker compose up -d
 # (from a source checkout you can build locally instead: docker compose up -d --build)
 
+# Either use the web admin (see "Web admin" below) or the CLI.
 # Create a project; the generated web password is printed once.
 docker compose exec mailinb mailinb project create --slug shop --name "Shop"
 
@@ -40,6 +43,23 @@ docker compose exec mailinb mailinb smtp-cred create --project shop --label stag
   and set `MAILINB_TRUST_PROXY=true` so login rate limiting sees real client IPs.
 
 Data (SQLite database + `.eml` files) lives in the `mailinb-data` volume, mounted at `/data`.
+
+## Web admin
+
+The admin UI at `https://<host>/admin` lists projects with usage (messages, storage, last mail) and lets
+you create projects, rename them, reset the webmail password, disable/enable or delete them, and
+create or revoke SMTP credentials. Passwords are shown once, right after they are generated.
+
+It is off until an admin password is configured. Store a hash rather than the password:
+
+```sh
+read -rs PW && printf '%s\n' "$PW" | docker compose run --rm -T mailinb admin hash-password; unset PW
+# prints: MAILINB_ADMIN_PASSWORD_HASH='$argon2id$...'  -> paste into .env (keep the single quotes)
+docker compose up -d
+```
+
+Optionally restrict it to known networks with `MAILINB_ADMIN_ALLOWED_IPS` (other clients get 404).
+Admin actions are written to the log as `"msg":"admin action"` with the admin, action, project and IP.
 
 ## Application settings
 
@@ -68,6 +88,7 @@ Run inside the container: `docker compose exec mailinb mailinb <command>`.
 | `smtp-cred list --project S` | List credentials and last use |
 | `smtp-cred revoke --username U` | Revoke a credential |
 | `retention run` | Run the retention cleanup now |
+| `admin hash-password` | Hash a web admin password (reads stdin) |
 
 ## Configuration
 
@@ -84,10 +105,16 @@ All settings are environment variables; see [.env.example](.env.example).
 | `MAILINB_SMTP_MAX_RECIPIENTS` | `100` | Max recipients per message |
 | `MAILINB_SMTP_ALLOW_INSECURE_AUTH` | `true` | Allow AUTH without TLS |
 | `MAILINB_SMTP_TLS_CERT` / `_KEY` | – | Enable STARTTLS |
+| `MAILINB_SMTP_PUBLIC_PORT` | port of `MAILINB_SMTP_ADDR` | SMTP port shown to admins |
+| `MAILINB_ADMIN_USERNAME` | `admin` | Web admin login |
+| `MAILINB_ADMIN_PASSWORD_HASH` | – | argon2id hash from `mailinb admin hash-password` (enables `/admin`) |
+| `MAILINB_ADMIN_PASSWORD` | – | Plain admin password, ≥ 12 chars (alternative to the hash) |
+| `MAILINB_ADMIN_SESSION_TTL` | `4h` | Admin session lifetime |
+| `MAILINB_ADMIN_ALLOWED_IPS` | – | IPs/CIDRs allowed to use `/admin` |
 | `MAILINB_HTTP_ADDR` | `:8025` | Webmail listen address |
 | `MAILINB_SESSION_TTL` | `12h` | Webmail session lifetime |
 | `MAILINB_COOKIE_SECURE` | `auto` | `auto`, `true` or `false` |
-| `MAILINB_TRUST_PROXY` | `false` | Use `X-Forwarded-For` for client IPs |
+| `MAILINB_TRUST_PROXY` | `false` | Use the last `X-Forwarded-For` entry as client IP |
 | `MAILINB_LOG_LEVEL` / `_FORMAT` | `info` / `json` | Logging |
 
 ## Development
@@ -125,8 +152,9 @@ internal/config/      MAILINB_* environment
 internal/store/       SQLite + .eml blobs; every mail query is scoped by project ID
 internal/smtpd/       SMTP server (go-smtp), AUTH PLAIN/LOGIN → project
 internal/mailparse/   MIME parsing (enmime)
-internal/web/         webmail: sessions, CSRF, templates, sandboxed HTML view
+internal/web/         webmail + /admin: sessions, CSRF, templates, sandboxed HTML view
 internal/retention/   periodic cleanup
+internal/projects/    project/credential operations shared by CLI and web admin
 internal/auth/        argon2id hashing, generated secrets, rate limiter
 internal/e2e/         SMTP + HTTP tests, including cross-project isolation
 ```

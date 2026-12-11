@@ -104,6 +104,18 @@ func (s *Store) RevokeSMTPCredential(ctx context.Context, username string) error
 	return nil
 }
 
+// RevokeSMTPCredentialByID revokes a credential that belongs to the given project.
+func (s *Store) RevokeSMTPCredentialByID(ctx context.Context, projectID, id int64) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE smtp_credentials SET revoked = 1 WHERE project_id = ? AND id = ?`, projectID, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // TouchSMTPCredential records the last successful use.
 func (s *Store) TouchSMTPCredential(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE smtp_credentials SET last_used_at = ? WHERE id = ?`,

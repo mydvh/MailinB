@@ -1,0 +1,105 @@
+{{define "title"}}{{.Target.Name}} · Admin{{end}}
+{{define "content"}}
+{{$p := .Target}}
+<div class="admin">
+  <p><a href="/admin">← Projects</a></p>
+  <div class="toolbar">
+    <h1>{{$p.Name}} <small class="muted">{{$p.Slug}}</small></h1>
+    {{if $p.Disabled}}<span class="status status-off">Disabled</span>{{else}}<span class="status status-on">Active</span>{{end}}
+  </div>
+  {{if .Notice}}<p class="notice-ok" role="status">{{.Notice}}</p>{{end}}
+  {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+
+  <div class="grid">
+    <section class="card">
+      <h2>Overview</h2>
+      <dl class="kv">
+        <dt>Web username</dt><dd><code>{{$p.WebUsername}}</code></dd>
+        <dt>Messages</dt><dd>{{$p.MessageCount}} ({{humanSize $p.TotalBytes}})</dd>
+        <dt>Last mail</dt><dd>{{fmtTimePtr $p.LastMessageAt}}</dd>
+        <dt>Created</dt><dd>{{fmtTime $p.CreatedAt}}</dd>
+      </dl>
+      <form method="post" action="/admin/projects/{{$p.Slug}}/rename" class="inline-form">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="text" name="name" value="{{$p.Name}}" maxlength="100" required aria-label="Project name">
+        <button type="submit" class="btn">Rename</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Webmail password</h2>
+      <p class="muted">Resetting signs every member out. Leave empty to generate a password.</p>
+      <form method="post" action="/admin/projects/{{$p.Slug}}/reset-password" class="inline-form">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="password" name="web_password" minlength="12" autocomplete="new-password" placeholder="new password (optional)" aria-label="New web password">
+        <button type="submit" class="btn">Reset password</button>
+      </form>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>SMTP credentials</h2>
+      <form method="post" action="/admin/projects/{{$p.Slug}}/smtp-credentials" class="inline-form">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="text" name="label" maxlength="100" placeholder="label, e.g. staging" aria-label="Label">
+        <button type="submit" class="btn btn-primary">New credential</button>
+      </form>
+    </div>
+    <p class="muted">Applications authenticate with these; mail is filed into this project.
+      Server <code>{{.SMTPHost}}:{{.SMTPPort}}</code>, AUTH PLAIN/LOGIN{{if .SMTPTLS}}, STARTTLS{{end}}.</p>
+    {{if .Creds}}
+    <table class="data">
+      <thead><tr><th>Username</th><th>Label</th><th>Status</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+      <tbody>
+      {{range .Creds}}
+        <tr>
+          <td><code>{{.Username}}</code></td>
+          <td>{{.Label}}</td>
+          <td>{{if .Revoked}}<span class="status status-off">Revoked</span>{{else}}<span class="status status-on">Active</span>{{end}}</td>
+          <td class="muted">{{.CreatedAt.Format "2006-01-02"}}</td>
+          <td class="muted">{{fmtTimePtr .LastUsedAt}}</td>
+          <td class="num">
+            {{if not .Revoked}}
+            <form method="post" action="/admin/projects/{{$p.Slug}}/smtp-credentials/{{.ID}}/revoke" class="inline">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <button type="submit" class="btn btn-danger">Revoke</button>
+            </form>
+            {{end}}
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">No SMTP credentials yet.</p>
+    {{end}}
+  </section>
+
+  <section class="card danger-zone">
+    <h2>Danger zone</h2>
+    <div class="danger-row">
+      <div>
+        <b>{{if $p.Disabled}}Enable{{else}}Disable{{end}} project</b>
+        <p class="muted">{{if $p.Disabled}}Members can sign in and mail is accepted again.{{else}}Members are signed out and cannot sign in; SMTP mail for this project is rejected. Messages are kept.{{end}}</p>
+      </div>
+      <form method="post" action="/admin/projects/{{$p.Slug}}/{{if $p.Disabled}}enable{{else}}disable{{end}}">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <button type="submit" class="btn{{if not $p.Disabled}} btn-danger{{end}}">{{if $p.Disabled}}Enable{{else}}Disable{{end}}</button>
+      </form>
+    </div>
+    <div class="danger-row">
+      <div>
+        <b>Delete project</b>
+        <p class="muted">Deletes the project, its credentials and all {{$p.MessageCount}} messages. This cannot be undone.
+          Type <code>{{$p.Slug}}</code> to confirm.</p>
+      </div>
+      <form method="post" action="/admin/projects/{{$p.Slug}}/delete" class="inline-form">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="text" name="confirm" placeholder="{{$p.Slug}}" autocomplete="off" autocapitalize="none" aria-label="Confirm slug" required>
+        <button type="submit" class="btn btn-danger">Delete</button>
+      </form>
+    </div>
+  </section>
+</div>
+{{end}}

@@ -18,6 +18,7 @@ import (
 	"github.com/mydvh/MailinB/internal/auth"
 	"github.com/mydvh/MailinB/internal/config"
 	"github.com/mydvh/MailinB/internal/mailparse"
+	"github.com/mydvh/MailinB/internal/projects"
 	"github.com/mydvh/MailinB/internal/store"
 )
 
@@ -35,11 +36,24 @@ type Server struct {
 	version string
 	pages   map[string]*template.Template
 	handler http.Handler
+
+	projects  *projects.Service
+	adminHash string // argon2id hash of the admin password; empty = admin disabled
 }
 
 // New builds the web server.
 func New(cfg config.Config, st *store.Store, limiter *auth.Limiter, log *slog.Logger, version string) (*Server, error) {
-	s := &Server{cfg: cfg, store: st, limiter: limiter, log: log, version: version}
+	s := &Server{cfg: cfg, store: st, limiter: limiter, log: log, version: version, projects: projects.New(st)}
+	if cfg.AdminEnabled() {
+		s.adminHash = cfg.AdminPasswordHash
+		if s.adminHash == "" {
+			h, err := auth.HashPassword(cfg.AdminPassword)
+			if err != nil {
+				return nil, err
+			}
+			s.adminHash = h
+		}
+	}
 	if err := s.loadTemplates(); err != nil {
 		return nil, err
 	}
@@ -66,6 +80,9 @@ func New(cfg config.Config, st *store.Store, limiter *auth.Limiter, log *slog.Lo
 	mux.Handle("POST /messages/{id}/delete", s.authed(s.messageDelete))
 	mux.Handle("POST /messages/{id}/unread", s.authed(s.messageUnread))
 	mux.Handle("POST /mailbox/delete", s.authed(s.mailboxDelete))
+	if s.adminHash != "" {
+		s.registerAdmin(mux)
+	}
 
 	s.handler = s.recoverer(s.logRequests(s.securityHeaders(s.checkOrigin(mux))))
 	return s, nil
@@ -96,9 +113,16 @@ func (s *Server) loadTemplates() error {
 		"join": strings.Join,
 		"inc":  func(i int) int { return i + 1 },
 		"dec":  func(i int) int { return i - 1 },
+		"fmtTimePtr": func(t *time.Time) string {
+			if t == nil {
+				return "never"
+			}
+			return t.UTC().Format("2006-01-02 15:04 UTC")
+		},
 	}
 	s.pages = map[string]*template.Template{}
-	for _, page := range []string{"login", "inbox", "message"} {
+	for _, page := range []string{"login", "inbox", "message",
+		"admin_login", "admin_projects", "admin_project", "admin_project_new", "admin_secret"} {
 		t, err := template.New(page).Funcs(funcs).ParseFS(assets,
 			"assets/templates/layout.html", "assets/templates/"+page+".html")
 		if err != nil {
@@ -136,6 +160,26 @@ type pageData struct {
 	HasHTML     bool
 	Raw         string
 	RawTooLarge bool
+
+	// admin
+	Admin     bool
+	AdminUser string
+	Notice    string
+	Projects  []store.Project
+	Target    *store.Project
+	Creds     []store.SMTPCredential
+	Secrets   []secret
+	Form      map[string]string
+	SMTPHost  string
+	SMTPPort  string
+	SMTPTLS   bool
+}
+
+// secret is a one-time value shown after creating or resetting a credential.
+type secret struct {
+	Label  string
+	Value  string
+	Secret bool
 }
 
 func (s *Server) render(w http.ResponseWriter, status int, page string, data *pageData) {
